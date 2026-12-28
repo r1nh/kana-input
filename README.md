@@ -2,9 +2,9 @@
 
 JISキーボード・かな入力練習
 
-Practise Japanese kana input with real words, using only the kana you choose.
+Tool to help you learn Kana Input...
 
-**Try it:** https://r1nh.github.io/kana-trainer/
+Try it: https://r1nh.github.io/kana-input/
 
 ## Licence
 
@@ -13,7 +13,7 @@ Practise Japanese kana input with real words, using only the kana you choose.
 | Code | [MIT](LICENSE) © 2026 Rin Hidalgo Barrantes |
 | Dictionary data (`docs/data/`) | [CC BY-SA 4.0](docs/data/LICENSE.txt) |
 
-The MIT licence does **not** cover the dictionary data.
+The MIT licence does not cover the dictionary data.
 
 This app uses the [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html) dictionary file, the property of the
 Electronic Dictionary Research and Development Group (EDRDG), in conformance with the Group's
@@ -30,4 +30,4 @@ Then open http://localhost:8000.
 
 ## Credits
 
-By [Rin](https://github.com/r1nh), built with help from Claude.
+By [Rin](https://github.com/r1nh), Claude slop.
