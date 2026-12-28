@@ -6,8 +6,13 @@
   <link rel="icon" href="favicon.ico">
   <title>JIS - Kana Input Trainer: exercise</title>
   <style>
+    html { background: #e5d8c5; }
     body { font-family: sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; text-align: center; }
-    #term { font-size: 3rem; margin: .3rem; }
+    #term { font-size: 3rem; margin: .3rem; } 
+	
+	@font-face { font-family: MyFont; src: url("fonts/myfont.ttf") format("truetype"); font-display: swap; }
+input, button { font-family: inherit; }
+	
     #reading { font-size: 1.4rem; min-height: 1.6rem; color: #555; }
     #answer { font-size: 2rem; width: 100%; box-sizing: border-box; text-align: center; }
     button { font-size: 1.1rem; padding: .4rem 1.2rem; margin-top: 1rem; }
@@ -21,9 +26,13 @@
     #keyboard div.ignored { background: #8c8c8c; }
     #keyboard div.off { visibility: hidden; }
     #skip, #end { position: fixed; bottom: 1rem; margin: 0; padding: .2rem .7rem; background: none; border: 0; color: #999; }
-    #skip { right: 1rem; }
     #end { left: 1rem; }
     [hidden] { display: none !important; }
+	#wpm { font-size: 2.5rem; font-weight: bold; text-align: left; margin-bottom: 0; }
+	#toggle { left: 50%; transform: translateX(-50%); }
+	#skip, #end, #toggle { position: fixed; bottom: 1rem; margin: 0; padding: .2rem .7rem; background: none; border: 0; color: #999; }
+	#skip { right: 1rem; }
+	#end { left: 1rem; }
   </style>
 </head>
 <body>
@@ -37,9 +46,11 @@
     <div id="keyboard"></div>
     <button type="button" id="skip" aria-label="Skip">&gt;</button>
     <p id="done" lang="ja"></p>
+	<button type="button" id="toggle" aria-label="Show or hide keyboard">^</button>
     <button type="button" id="end" aria-label="End exercise">終</button>
   </div>
   <div id="results" hidden>
+    <p id="wpm"></p>
     <p id="summary"></p>
     <button type="button" id="repeat">Repeat exercise</button>
     <p><a href="index.html">Back to setup</a></p>
@@ -52,6 +63,7 @@
 const settings = JSON.parse(sessionStorage.getItem("settings") || "null");
 if (!settings) location.replace("index.html");
 const selected = settings.kana;
+document.body.style.fontFamily = settings.font || "sans-serif";
 let words = [];
 const $ = id => document.getElementById(id);
 const answer = $("answer");
@@ -106,15 +118,17 @@ function check() {
 
 function finish() {
   const typed = log.filter(w => !w.skipped);
-  const average = typed.reduce((sum, w) => sum + w.ms, 0) / (typed.length || 1);
+  const typedMs = typed.reduce((sum,w)=> sum + w.ms, 0);
+  const wpm = typed.length ? Math.round(typed.length * 60000 / typedMs) : 0;
+  const skipped = log.length - typed.length;
+  $("wpm").textContent = `${wpm} WPM`;
   $("exercise").hidden = true;
   $("results").hidden = false;
   $("summary").textContent = [
-    `You typed ${typed.length} words in ${seconds(performance.now() - started)}!`,
-    `Average time per word: ${typed.length ? seconds(average) : "n/a"}`,
-    `Skipped: ${log.length - typed.length}`,
-    `Selected kana: ${selected}`,
-  ].join("\n");
+  `You typed ${typed.length} words in ${seconds(performance.now() - started)}!`,
+  skipped ? `Skipped: ${skipped}` : "",
+  `Selected kana: ${selected}`,
+].filter(Boolean).join("\n");
   log.forEach(word => {
     const item = document.createElement("li");
     const reading = word.reading ? ` (${word.reading})` : "";
@@ -133,6 +147,14 @@ function finish() {
 answer.addEventListener("input", event => { if (!event.isComposing) check(); });
 answer.addEventListener("compositionend", () => setTimeout(check, 0));
 $("skip").addEventListener("click", () => next(true));
+
+// keep focus in the answer box so typing isn't interrupted
+$("toggle").addEventListener("mousedown", event => event.preventDefault());
+$("toggle").addEventListener("click", () => {
+  $("keyboard").hidden = !$("keyboard").hidden;
+  answer.focus();
+});
+
 // Ending early lists the word on screen as skipped
 $("end").addEventListener("click", () => {
   log.push({ ...words[index], skipped: true, ms: performance.now() - wordStarted });
@@ -140,7 +162,7 @@ $("end").addEventListener("click", () => {
   finish();
 });
 
-if (settings.show_keyboard) {
+$("keyboard").hidden = !settings.show_keyboard;
 const chosen = selected.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 LAYOUT.forEach((row, r) => row.forEach((label, c) => {
   const cell = document.createElement(label ? "div" : "span");
@@ -151,7 +173,7 @@ LAYOUT.forEach((row, r) => row.forEach((label, c) => {
   else if (label) cell.className = "off";  // not selected: keep the space, show nothing
   $("keyboard").append(cell);
 }));
-}
+
 
 $("repeat").addEventListener("click", () => location.reload());  // same setup, new words
 

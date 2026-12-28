@@ -1,0 +1,3 @@
+changes:
+
+Changed result stat to WPM. Added a toggle for the keyboard view. Changed bg color to beige (dark mode soon). Added font options (W.I.P.).
