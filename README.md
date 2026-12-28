@@ -4,7 +4,7 @@ JISキーボード・かな入力練習
 
 Practise Japanese kana input with real words, using only the kana you choose.
 
-**Try it:** https://r1nh.github.io/kana-trainer/
+**Try it:** https://r1nh.github.io/kana-input/
 
 ## Licence
 
