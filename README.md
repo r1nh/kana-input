@@ -30,4 +30,4 @@ Then open http://localhost:8000.
 
 ## Credits
 
-By [Rin](https://github.com/r1nh), Claude slop.
+By [Rin](https://github.com/r1nh), Claude used.
