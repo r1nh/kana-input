@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="favicon.ico">
+  <title>JIS - Kana Input Trainer: exercise</title>
+  <style>
+    body { font-family: sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; text-align: center; }
+    #term { font-size: 3rem; margin: .3rem; }
+    #reading { font-size: 1.4rem; min-height: 1.6rem; color: #555; }
+    #answer { font-size: 2rem; width: 100%; box-sizing: border-box; text-align: center; }
+    button { font-size: 1.1rem; padding: .4rem 1.2rem; margin-top: 1rem; }
+    #done { line-height: 2; text-align: left; }
+    #list, #summary { text-align: left; }
+    #list li { margin: .5rem 0; }
+    #summary { white-space: pre-line; }
+    #repeat { background: #2e7d32; color: #fff; border: 0; border-radius: 4px; }
+    #keyboard { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; margin-top: .6rem; }
+    #keyboard div { height: 2.6rem; line-height: 2.6rem; font-size: .9rem; color: #111; border: 1px solid #777; border-radius: 4px; }
+    #keyboard div.ignored { background: #8c8c8c; }
+    #keyboard div.off { visibility: hidden; }
+    #skip, #end { position: fixed; bottom: 1rem; margin: 0; padding: .2rem .7rem; background: none; border: 0; color: #999; }
+    #skip { right: 1rem; }
+    #end { left: 1rem; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <p id="status">Loading words…</p>
+  <div id="exercise" hidden>
+    <p id="progress"></p>
+    <div id="reading"></div>
+    <div id="term"></div>
+    <p id="gloss"></p>
+    <input type="text" id="answer" lang="ja" autocomplete="off" autocapitalize="off" spellcheck="false" autofocus>
+    <div id="keyboard"></div>
+    <button type="button" id="skip" aria-label="Skip">&gt;</button>
+    <p id="done" lang="ja"></p>
+    <button type="button" id="end" aria-label="End exercise">終</button>
+  </div>
+  <div id="results" hidden>
+    <p id="summary"></p>
+    <button type="button" id="repeat">Repeat exercise</button>
+    <p><a href="index.html">Back to setup</a></p>
+    <ol id="list" lang="ja"></ol>
+  </div>
+
+<script src="layout.js"></script>
+<script src="words.js"></script>
+<script>
+const settings = JSON.parse(sessionStorage.getItem("settings") || "null");
+if (!settings) location.replace("index.html");
+const selected = settings.kana;
+let words = [];
+const $ = id => document.getElementById(id);
+const answer = $("answer");
+const log = [];  // one record per word, for the results step
+let index = 0, started, wordStarted, audio;
+
+// NFKC treats full-width and half-width letters and digits as the same
+const clean = text => text.normalize("NFKC").trim();
+const seconds = ms => (ms / 1000).toFixed(2) + " s";
+
+function showWord() {
+  const word = words[index];
+  $("progress").textContent = `${index + 1} of ${words.length}`;
+  $("term").textContent = word.target;
+  $("reading").textContent = word.reading || "";
+  $("gloss").textContent = word.gloss;
+  answer.value = "";
+  answer.focus();
+  wordStarted = performance.now();
+}
+
+function chime() {
+  audio ||= new AudioContext();
+  [880, 1320].forEach((frequency, i) => {
+    const tone = audio.createOscillator(), volume = audio.createGain();
+    const at = audio.currentTime + i * 0.12;
+    tone.frequency.value = frequency;
+    volume.gain.setValueAtTime(0.2, at);
+    volume.gain.exponentialRampToValueAtTime(0.001, at + 0.4);
+    tone.connect(volume).connect(audio.destination);
+    tone.start(at);
+    tone.stop(at + 0.4);
+  });
+}
+
+function next(skipped) {
+  log.push({ ...words[index], skipped, ms: performance.now() - wordStarted });
+  const term = document.createElement(skipped ? "strong" : "span");
+  term.textContent = words[index].target;
+  if (index) $("done").append("\u3000");
+  $("done").append(term);
+  index += 1;
+  if (index < words.length) showWord(); else finish();
+}
+
+function check() {
+  if (index < words.length && clean(answer.value) === clean(words[index].target)) {
+    chime();
+    next(false);
+  }
+}
+
+function finish() {
+  const typed = log.filter(w => !w.skipped);
+  const average = typed.reduce((sum, w) => sum + w.ms, 0) / (typed.length || 1);
+  $("exercise").hidden = true;
+  $("results").hidden = false;
+  $("summary").textContent = [
+    `You typed ${typed.length} words in ${seconds(performance.now() - started)}!`,
+    `Average time per word: ${typed.length ? seconds(average) : "n/a"}`,
+    `Skipped: ${log.length - typed.length}`,
+    `Selected kana: ${selected}`,
+  ].join("\n");
+  log.forEach(word => {
+    const item = document.createElement("li");
+    const reading = word.reading ? ` (${word.reading})` : "";
+    item.append(`${word.target}${reading}: ${word.gloss} `);
+    if (word.skipped) {
+      const mark = document.createElement("strong");
+      mark.textContent = "(Skipped)";
+      item.append(mark);
+    }
+    $("list").append(item);
+  });
+  $("repeat").focus();  // Enter repeats
+}
+
+// Only check committed text, never text the IME is still composing
+answer.addEventListener("input", event => { if (!event.isComposing) check(); });
+answer.addEventListener("compositionend", () => setTimeout(check, 0));
+$("skip").addEventListener("click", () => next(true));
+// Ending early lists the word on screen as skipped
+$("end").addEventListener("click", () => {
+  log.push({ ...words[index], skipped: true, ms: performance.now() - wordStarted });
+  index = words.length;
+  finish();
+});
+
+if (settings.show_keyboard) {
+const chosen = selected.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+LAYOUT.forEach((row, r) => row.forEach((label, c) => {
+  const cell = document.createElement(label ? "div" : "span");
+  cell.textContent = label;
+  if (IGNORED.includes(label)) cell.className = "ignored";
+  else if (label && (settings.full_keyboard || kanaOf(label).some(k => chosen.includes(k))))
+    cell.style.background = r === 4 ? COLORS[0] : COLORS[c];
+  else if (label) cell.className = "off";  // not selected: keep the space, show nothing
+  $("keyboard").append(cell);
+}));
+}
+
+$("repeat").addEventListener("click", () => location.reload());  // same setup, new words
+
+pickWords(settings, settings.count).then(picked => {
+  words = picked;
+  if (!words.length) {
+    $("status").innerHTML = 'No words match. <a href="index.html">Back to setup</a>';
+    return;
+  }
+  $("status").hidden = true;
+  $("exercise").hidden = false;
+  started = performance.now();
+  showWord();
+}).catch(error => { $("status").textContent = error.message; });
+</script>
+</body>
+</html>

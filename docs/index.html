@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="favicon.ico">
+  <title>JIS - Kana Input Trainer</title>
+  <style>
+    body { font-family: sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+    label { display: block; margin: .6rem 0; }
+    input[type=text], input[type=number] { font-size: 1.3rem; padding: .3rem; }
+    input[type=text] { width: 100%; box-sizing: border-box; }
+    button { font-size: 1.1rem; padding: .4rem 1.2rem; }
+    #keyboard { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 3px; margin: .6rem 0; }
+    #keyboard button { height: 3rem; padding: 0; font-size: .95rem; color: #111; background: #d4d4d4; border: 1px solid #777; border-radius: 4px; }
+    #keyboard button[aria-pressed="true"] { background: var(--on); border: 2px solid #111; font-weight: bold; }
+    #keyboard button:disabled { background: #8c8c8c; }
+    #keyboard button.selector { background: #999999; font-weight: bold; }
+    #keyboard button.selector.sp { background: #ff9ccf; }
+    #keyboard button.selector.all { background: #d4af37; }
+    [hidden] { display: none !important; }
+    body { padding-bottom: 3rem; }  /* keeps content clear of the bar */
+    footer { position: fixed; left: 0; right: 0; bottom: 0; padding: .35rem 1rem; text-align: center; font-size: .75rem; color: #222; background: #ffd966; border-top: 2px solid #b8860b; }
+    h1 { margin-bottom: .2rem; }
+    #subtitle { margin: 0 0 1.2rem; padding-bottom: .5rem; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 1.25rem; letter-spacing: .18em; color: #b03a2e; border-bottom: 3px double #d4af37; }
+    #actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
+    #check { order: 1; font-size: .85rem; background: none; border: 0; color: #666; text-decoration: underline; }
+    #start { order: 2; margin-left: auto; background: #2e7d32; color: #fff; border: 0; border-radius: 4px; font-size: 1.3rem; padding: .5rem 2.5rem; }
+  </style>
+</head>
+<body>
+  <h1>JIS - Kana Input Trainer</h1>
+  <p id="subtitle">JISキーボード・かな入力練習</p>
+  <form id="form">
+    <div id="actions">
+      <button type="button" id="switch"></button>
+      <button id="start">START</button>
+      <button id="check">Check words</button>
+    </div>
+    <div id="keyboard"></div>
+    <input type="text" name="kana" id="kana" value="ちとしはきくまのりれ" aria-label="Kana to practise">
+    <input type="hidden" name="mode" id="mode" value="graphical" autocomplete="off">
+    <label>Number of words (0 = all)
+      <input type="number" name="count" value="10" min="0">
+    </label>
+    <label><input type="checkbox" name="common_only" checked> Common words only</label>
+    <label><input type="checkbox" name="show_keyboard" checked> Show the keyboard during the exercise</label>
+    <label><input type="checkbox" name="full_keyboard"> Always show full keyboard</label>
+    <label><input type="checkbox" name="skip_junk" checked> Skip rare forms</label>
+    <label><input type="checkbox" name="dakuten" checked> Allow dakuten + handakuten</label>
+    <label><input type="checkbox" name="small_kana" checked> Small kana</label>
+    <label><input type="checkbox" name="uk_as_kana" checked> Usually-kana words ask for kana</label>
+  </form>
+
+  <div id="matches"></div>
+<footer>Dictionary data: <a href="https://www.edrdg.org/jmdict/j_jmdict.html">JMdict</a> (JMdict_e.gz). © EDRDG, used under its <a href="https://www.edrdg.org/edrdg/license.html">licence</a>. &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <a href="https://github.com/r1nh/kana-input">GitHub</a>&nbsp;&nbsp;&nbsp;<a href="about.html">About</a></footer>
+<script src="layout.js"></script>
+<script src="words.js"></script>
+<script>
+
+// Add the selector row on top and the selector column on the right
+const ROMAN = ["I", "II", "III", "IV", ""];
+const ROWS = [
+  ["消", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "特", "全"],
+  ...LAYOUT.map((row, i) => [...row, ROMAN[i]]),
+];
+
+const input = document.getElementById("kana");
+const board = document.getElementById("keyboard");
+const mode = document.getElementById("mode");
+const keys = [];
+
+
+// Turn a group of keys on, or off if every one of them is already on
+function toggle(group) {
+  const chosen = new Set(input.value);
+  const kana = group.flatMap(k => kanaOf(k.label));
+  const allOn = kana.every(k => chosen.has(k));
+  kana.forEach(k => allOn ? chosen.delete(k) : chosen.add(k));
+  input.value = [...chosen].join("");
+  paint();
+}
+
+const isSelector = (label, r, c) => r === 0 || c === 12;
+
+// Which keys a selector controls; of the single-group ones, only 特 touches pink
+function targets(label, r, c) {
+  if (label === "全") return keys;
+  if (label === "特") return keys.filter(k => k.pink);
+  return keys.filter(k => !k.pink && (r === 0 ? k.c === c : k.r === r));
+}
+
+ROWS.forEach((row, r) => row.forEach((label, c) => {
+  if (!label) { board.append(document.createElement("span")); return; }
+  const key = document.createElement("button");
+  key.type = "button";
+  key.textContent = label;
+  if (isSelector(label, r, c)) {
+    key.className = ({ "特": "selector sp", "全": "selector all" })[label] || "selector";
+    key.addEventListener("click", () => {
+      if (label === "消") { input.value = ""; paint(); }  // clear everything
+      else toggle(targets(label, r, c));
+    });
+  } else if (IGNORED.includes(label)) {
+    key.disabled = true;
+  } else {
+    key.style.setProperty("--on", r === 5 ? COLORS[0] : COLORS[c]);
+    const entry = { el: key, label, r, c, pink: r === 5 || c === 0 || c === 11 };
+    keys.push(entry);
+    key.addEventListener("click", () => toggle([entry]));
+  }
+  board.append(key);
+}));
+
+// Light each key from the textbox contents, so both input methods stay in step
+function paint() {
+  keys.forEach(key => key.el.setAttribute("aria-pressed",
+    kanaOf(key.label).every(k => input.value.includes(k))));
+}
+
+function show() {
+  const graphical = mode.value !== "text";
+  board.hidden = !graphical;
+  input.hidden = graphical;
+  document.getElementById("switch").textContent = graphical ? "Type instead" : "Use keyboard picker";
+  paint();
+}
+
+document.getElementById("switch").addEventListener("click", () => {
+  mode.value = mode.value === "text" ? "graphical" : "text";
+  show();
+});
+show();
+
+// The full keyboard needs the exercise keyboard to be on
+const box = name => document.querySelector(`input[name="${name}"]`);
+box("full_keyboard").addEventListener("change", () => {
+  if (box("full_keyboard").checked) box("show_keyboard").checked = true;
+});
+box("show_keyboard").addEventListener("change", () => {
+  if (!box("show_keyboard").checked) box("full_keyboard").checked = false;
+});
+
+function readSettings() {
+  const settings = { kana: input.value.trim(), count: Math.max(parseInt(document.querySelector('[name="count"]').value) || 0, 0) };
+  document.querySelectorAll('input[type="checkbox"]').forEach(b => settings[b.name] = b.checked);
+  return settings;
+}
+
+document.getElementById("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const settings = readSettings();
+  if (event.submitter?.id !== "check") {  // Start, or Enter
+    sessionStorage.setItem("settings", JSON.stringify(settings));
+    location.href = "exercise.html";
+    return;
+  }
+  const out = document.getElementById("matches");
+  const add = (tag, text) => out.appendChild(Object.assign(document.createElement(tag), { textContent: text }));
+  out.textContent = "Loading words…";
+  out.scrollIntoView();
+  try {
+    const words = await pickWords(settings, 0);
+    out.textContent = "";
+    add("p", `Selected kana: ${settings.kana}`);
+    add("h2", `${words.length} matching word(s)`);
+    if (settings.count > words.length) add("p", `Fewer than the ${settings.count} you asked for.`);
+    words.slice(0, 10).forEach(w => add("p", `${w.target}${w.reading ? ` (${w.reading})` : ""}: ${w.gloss}`));
+    out.scrollIntoView();
+  } catch (error) {
+    out.textContent = error.message;
+  }
+});
+</script>
+</body>
+</html>
