@@ -24,7 +24,7 @@
     h1 { margin-bottom: .2rem; }
     #subtitle { margin: 0 0 1.2rem; padding-bottom: .5rem; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 1.25rem; letter-spacing: .18em; color: #b03a2e; border-bottom: 3px double #d4af37; }
     #actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
-    #check { order: 1; font-size: .85rem; background: none; border: 0; color: #666; text-decoration: underline; }
+    #check, #reset { order: 1; font-size: .85rem; background: none; border: 0; color: #666; text-decoration: underline; }
     #start { order: 2; margin-left: auto; background: #2e7d32; color: #fff; border: 0; border-radius: 4px; font-size: 1.3rem; padding: .5rem 2.5rem; }
   </style>
 </head>
@@ -35,6 +35,7 @@
     <div id="actions">
       <button type="button" id="switch"></button>
       <button id="start">START</button>
+      <button id="reset" type="button">Reset</button>
       <button id="check">Check words</button>
     </div>
     <div id="keyboard"></div>
@@ -160,6 +161,7 @@ document.getElementById("form").addEventListener("submit", async event => {
   event.preventDefault();
   const settings = readSettings();
   if (event.submitter?.id !== "check") {  // Start, or Enter
+    try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch {}
     sessionStorage.setItem("settings", JSON.stringify(settings));
     location.href = "exercise.html";
     return;
@@ -179,6 +181,27 @@ document.getElementById("form").addEventListener("submit", async event => {
   } catch (error) {
     out.textContent = error.message;
   }
+});
+
+const STORE = "kana-input:settings";
+function restore(){
+  try{
+    const saved = JSON.parse(localStorage.getItem(STORE) || "{}");
+    for (const [name,value] of Object.entries(saved)){
+      const field = document.querySelector(`[name="${name}"]`);
+      if (!field) continue;
+      if (field.type === "checkbox") field.checked = value;
+      else field.value = value;
+    }
+  } catch {} //if you cant read storage keep defaults.
+  paint();
+ }
+restore();
+
+document.getElementById("reset").addEventListener("click", () => {
+  try { localStorage.removeItem(STORE); } catch {}
+  HTMLFormElement.prototype.reset.call(document.getElementById("form"));  // stops the browser carrying old values over
+  location.reload();
 });
 </script>
 </body>
