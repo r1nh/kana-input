@@ -16,7 +16,8 @@ function allowedKana(chosen, opts) {
     for (const [plain, marked] of [...VOICED, ...SEMI])
       if (base.has(plain)) allowed.add(marked);
   }
-  if (allowed.has("ほ")) allowed.add("ー");
+  const layout = LAYOUTS[opts.layout] || LAYOUTS["Kinesis Advantage"];
+  if (layout.longAsHo && allowed.has("ほ")) allowed.add("ー");
   return allowed;
 }
 

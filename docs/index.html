@@ -26,6 +26,7 @@
     #actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; }
     #check, #reset { order: 1; font-size: .85rem; background: none; border: 0; color: #666; text-decoration: underline; }
     #start { order: 2; margin-left: auto; background: #2e7d32; color: #fff; border: 0; border-radius: 4px; font-size: 1.3rem; padding: .5rem 2.5rem; }
+    #keyboard { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
   </style>
 </head>
 <body>
@@ -41,6 +42,12 @@
     <div id="keyboard"></div>
     <input type="text" name="kana" id="kana" value="ちとしはきくまのりれ" aria-label="Kana to practise">
     <input type="hidden" name="mode" id="mode" value="graphical" autocomplete="off">
+    <label>Layout
+      <select name="layout">
+        <option>Kinesis Advantage</option>
+        <option>Macbook</option>
+      </select>
+    </label>
     <label>Number of words (0 = all)
       <input type="number" name="count" value="10" min="0">
     </label>
@@ -59,6 +66,7 @@
     <label><input type="checkbox" name="dakuten" checked> Allow dakuten + handakuten</label>
     <label><input type="checkbox" name="small_kana" checked> Small kana</label>
     <label><input type="checkbox" name="uk_as_kana" checked> Usually-kana words ask for kana</label>
+    
   </form>
 
   <div id="matches"></div>
@@ -67,18 +75,11 @@
 <script src="words.js"></script>
 <script>
 
-// Add the selector row on top and the selector column on the right
-const ROMAN = ["I", "II", "III", "IV", ""];
-const ROWS = [
-  ["消", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "特", "全"],
-  ...LAYOUT.map((row, i) => [...row, ROMAN[i]]),
-];
-
 const input = document.getElementById("kana");
 const board = document.getElementById("keyboard");
 const mode = document.getElementById("mode");
-const keys = [];
-
+const layoutSelect = document.querySelector('[name="layout"]');
+let keys = [];
 
 // Turn a group of keys on, or off if every one of them is already on
 function toggle(group) {
@@ -90,36 +91,22 @@ function toggle(group) {
   paint();
 }
 
-const isSelector = (label, r, c) => r === 0 || c === 12;
-
-// Which keys a selector controls; of the single-group ones, only 特 touches pink
-function targets(label, r, c) {
+function targets(label) {
   if (label === "全") return keys;
-  if (label === "特") return keys.filter(k => k.pink);
-  return keys.filter(k => !k.pink && (r === 0 ? k.c === c : k.r === r));
+  if (label === "特") return keys.filter(k => k.col === "pink");
+  return keys.filter(k => k.col === Number(label) || k.row === label);
 }
 
-ROWS.forEach((row, r) => row.forEach((label, c) => {
-  if (!label) { board.append(document.createElement("span")); return; }
-  const key = document.createElement("button");
-  key.type = "button";
-  key.textContent = label;
-  if (isSelector(label, r, c)) {
-    key.className = ({ "特": "selector sp", "全": "selector all" })[label] || "selector";
-    key.addEventListener("click", () => {
-      if (label === "消") { input.value = ""; paint(); }  // clear everything
-      else toggle(targets(label, r, c));
-    });
-  } else if (IGNORED.includes(label)) {
-    key.disabled = true;
-  } else {
-    key.style.setProperty("--on", r === 5 ? COLORS[0] : COLORS[c]);
-    const entry = { el: key, label, r, c, pink: r === 5 || c === 0 || c === 11 };
-    keys.push(entry);
-    key.addEventListener("click", () => toggle([entry]));
-  }
-  board.append(key);
-}));
+function build() {
+  const built = buildKeyboard(board, layoutSelect.value, true);
+  keys = built.keys;
+  keys.forEach(key => key.el.addEventListener("click", () => toggle([key])));
+  built.selectors.forEach(({ el, label }) => el.addEventListener("click", () => {
+    if (label === "消") { input.value = ""; paint(); }
+    else toggle(targets(label));
+  }));
+  paint();
+}
 
 // Light each key from the textbox contents, so both input methods stay in step
 function paint() {
@@ -154,6 +141,7 @@ function readSettings() {
   const settings = { kana: input.value.trim(), count: Math.max(parseInt(document.querySelector('[name="count"]').value) || 0, 0) };
   document.querySelectorAll('input[type="checkbox"]').forEach(b => settings[b.name] = b.checked);
   settings.font = document.querySelector('[name="font"]').value;
+  settings.layout = layoutSelect.value;
   return settings;
 }
 
@@ -203,6 +191,10 @@ document.getElementById("reset").addEventListener("click", () => {
   HTMLFormElement.prototype.reset.call(document.getElementById("form"));  // stops the browser carrying old values over
   location.reload();
 });
+
+// build last, so a restored layout is used
+layoutSelect.addEventListener("change", build);
+build();
 </script>
 </body>
 </html>

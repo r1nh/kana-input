@@ -33,6 +33,10 @@ input, button { font-family: inherit; }
 	#skip, #end, #toggle { position: fixed; bottom: 1rem; margin: 0; padding: .2rem .7rem; background: none; border: 0; color: #999; }
 	#skip { right: 1rem; }
 	#end { left: 1rem; }
+    #keyboard { grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); }
+    #keyboard div { background: var(--on); }
+    #keyboard div.ignored { background: #8c8c8c; }
+    #keyboard .selector-cell { display: none; }
   </style>
 </head>
 <body>
@@ -164,15 +168,9 @@ $("end").addEventListener("click", () => {
 
 $("keyboard").hidden = !settings.show_keyboard;
 const chosen = selected.replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
-LAYOUT.forEach((row, r) => row.forEach((label, c) => {
-  const cell = document.createElement(label ? "div" : "span");
-  cell.textContent = label;
-  if (IGNORED.includes(label)) cell.className = "ignored";
-  else if (label && (settings.full_keyboard || kanaOf(label).some(k => chosen.includes(k))))
-    cell.style.background = r === 4 ? COLORS[0] : COLORS[c];
-  else if (label) cell.className = "off";  // not selected: keep the space, show nothing
-  $("keyboard").append(cell);
-}));
+buildKeyboard($("keyboard"), settings.layout, false).keys.forEach(key => {
+  if (!settings.full_keyboard && !kanaOf(key.label).some(k => chosen.includes(k))) key.el.classList.add("off");
+});
 
 
 $("repeat").addEventListener("click", () => location.reload());  // same setup, new words
